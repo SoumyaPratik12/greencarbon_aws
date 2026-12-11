@@ -1,0 +1,35 @@
+
+{
+  "name": "GreenShift Development",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "3.12",
+      "installTools": true
+    },
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "24"
+    },
+    "ghcr.io/devcontainers/features/terraform:1": {
+      "version": "1.17.3"
+    },
+    "ghcr.io/devcontainers/features/aws-cli:1": {
+      "version": "latest"
+    },
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {
+      "installDockerBuildx": true
+    }
+  },
+  "forwardPorts": [8000, 5173],
+  "portsAttributes": {
+    "8000": {
+      "label": "GreenShift API",
+      "onAutoForward": "notify"
+    },
+    "5173": {
+      "label": "GreenShift Dashboard",
+      "onAutoForward": "notify"
+    }
+  },
+  "postCreateCommand": "python --version && pip --version && node --version && npm --version && terraform version && aws --version && docker --version"
+}
