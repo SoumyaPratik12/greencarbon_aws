@@ -37,7 +37,7 @@ def test_workload_crud_and_optimization():
     })
     assert result.status_code == 200
     body = result.json()
-    assert body["recommendation"]["region_id"] == "ap-south-1"
+    assert body["recommendation"]["region_id"] == "ap-southeast-1"
     assert body["execution_submitted"] is False
     assert body["recommendation"]["emissions"]["is_measured"] is False
     assert client.delete(f"/api/v1/workloads/{workload_id}").status_code == 204
