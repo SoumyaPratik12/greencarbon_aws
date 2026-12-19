@@ -1,122 +1,27 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useEffect, useMemo, useState } from 'react'
 import './App.css'
-
-function App() {
-  const [count, setCount] = useState(0)
-
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+const API = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
+const regions = [{ id: 'ap-south-1', name: 'Mumbai' }, { id: 'ap-southeast-1', name: 'Singapore' }]
+const future = () => new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 16)
+export default function App() {
+ const [workloads,setWorkloads]=useState([]),[form,setForm]=useState({name:'Nightly analytics batch',workload_type:'analytics',vcpu:2,memory_gb:4,estimated_runtime_minutes:60,deadline:future(),max_budget_usd:10,allow_spot:true}),[costs,setCosts]=useState({'ap-south-1':2,'ap-southeast-1':3}),[selected,setSelected]=useState(null),[result,setResult]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
+ async function request(path,options={}){const response=await fetch(`${API}${path}`,{headers:{'Content-Type':'application/json'},...options});const body=response.status===204?null:await response.json();if(!response.ok)throw new Error(body?.detail||'Request failed');return body}
+ async function refresh(){try{const data=await request('/api/v1/workloads');setWorkloads(data.workloads||[])}catch(e){setError(e.message)}}
+ useEffect(()=>{refresh()},[])
+ const selectedWorkload=useMemo(()=>workloads.find(w=>w.workload_id===selected),[workloads,selected])
+ async function submit(event){event.preventDefault();setBusy(true);setError('');setNotice('');setResult(null);try{const created=await request('/api/v1/workloads',{method:'POST',body:JSON.stringify({...form,vcpu:Number(form.vcpu),memory_gb:Number(form.memory_gb),estimated_runtime_minutes:Number(form.estimated_runtime_minutes),max_budget_usd:Number(form.max_budget_usd),deadline:new Date(form.deadline).toISOString(),allowed_regions:regions.map(r=>r.id),data_residency_regions:[]})});setSelected(created.workload_id);const optimized=await request(`/api/v1/workloads/${created.workload_id}/optimize`,{method:'POST',body:JSON.stringify({available_regions:regions.map(r=>r.id),regional_costs:{'ap-south-1':Number(costs['ap-south-1']),'ap-southeast-1':Number(costs['ap-southeast-1'])}})});setResult(optimized);setNotice('Workload saved and optimization completed. No compute job was launched.');await refresh()}catch(e){setError(e.message)}finally{setBusy(false)}}
+ async function optimizeExisting(id){setBusy(true);setSelected(id);setError('');try{setResult(await request(`/api/v1/workloads/${id}/optimize`,{method:'POST',body:JSON.stringify({available_regions:regions.map(r=>r.id),regional_costs:{'ap-south-1':Number(costs['ap-south-1']),'ap-southeast-1':Number(costs['ap-southeast-1'])}})}))}catch(e){setError(e.message)}finally{setBusy(false)}}
+ async function remove(id){try{await request(`/api/v1/workloads/${id}`,{method:'DELETE'});if(selected===id){setSelected(null);setResult(null)}await refresh()}catch(e){setError(e.message)}}
+ const rec=result?.recommendation
+ return <main className="shell"><header className="topbar"><a className="brand" href="#"><span className="brand-mark">G</span> GreenShift</a><span className="top-meta">CARBON-AWARE COMPUTE PLANNER <i>● API workspace</i></span></header>
+ <section className="hero"><div><p className="eyebrow">SUSTAINABLE CLOUD OPERATIONS</p><h1>Make every workload<br/><em>count for less.</em></h1><p className="intro">Compare eligible cloud regions using carbon intensity and estimated compute cost. Schedule flexible workloads where the trade-off is better.</p></div><div className="hero-stat"><span>OPTIMIZATION POLICY</span><strong>60 / 40</strong><small>Carbon impact / estimated cost</small><div className="bar"><b/></div><div className="stat-foot"><span>CARBON 60%</span><span>COST 40%</span></div></div></section>
+ <section className="grid"><div className="panel"><div className="panel-head"><div><p className="eyebrow">01 / WORKLOAD INPUT</p><h2>Configure workload</h2></div><span className="step">NEW JOB</span></div>
+ <form onSubmit={submit}><label>Workload name<input required minLength="3" value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label><div className="two"><label>Workload type<select value={form.workload_type} onChange={e=>setForm({...form,workload_type:e.target.value})}><option value="batch">Batch processing</option><option value="analytics">Analytics</option><option value="ml_training">ML training</option></select></label><label>Deadline<input type="datetime-local" required value={form.deadline} onChange={e=>setForm({...form,deadline:e.target.value})}/></label></div>
+ <div className="three"><label>vCPU<input type="number" min="0.1" max="256" step="0.1" value={form.vcpu} onChange={e=>setForm({...form,vcpu:e.target.value})}/></label><label>Memory (GB)<input type="number" min="0.1" max="1024" step="0.1" value={form.memory_gb} onChange={e=>setForm({...form,memory_gb:e.target.value})}/></label><label>Runtime (min)<input type="number" min="1" max="10080" value={form.estimated_runtime_minutes} onChange={e=>setForm({...form,estimated_runtime_minutes:e.target.value})}/></label></div>
+ <div className="two"><label>Maximum budget (USD)<input type="number" min="0.01" step="0.01" value={form.max_budget_usd} onChange={e=>setForm({...form,max_budget_usd:e.target.value})}/></label><label>Spot eligible<select value={String(form.allow_spot)} onChange={e=>setForm({...form,allow_spot:e.target.value==='true'})}><option value="true">Yes — allow Spot</option><option value="false">No — on-demand only</option></select></label></div>
+ <div className="panel-subhead">Regional cost estimates <small>USER-SUPPLIED INPUT · USD / JOB</small></div><div className="two">{regions.map(r=><label key={r.id}>{r.name}<input type="number" min="0" step="0.01" value={costs[r.id]} onChange={e=>setCosts({...costs,[r.id]:e.target.value})}/></label>)}</div><button className="primary" disabled={busy}>{busy?'Optimizing…':'Run carbon-aware optimization'} <span>↗</span></button></form></div>
+ <div className="panel"><div className="panel-head"><div><p className="eyebrow">02 / DECISION SUPPORT</p><h2>Optimization result</h2></div><span className="step">LIVE SESSION</span></div>
+ {error&&<div className="alert error">{error}</div>}{notice&&<div className="alert">{notice}</div>}
+ {rec?<><div className="recommend"><div><span className="eyebrow">RECOMMENDED REGION</span><h3>{regions.find(r=>r.id===rec.region_id)?.name||rec.region_id}</h3><p>{rec.region_id}</p></div><div className="score"><strong>{rec.score.total.toFixed(3)}</strong><small>LOWER IS BETTER</small></div></div><div className="metrics"><div><span>Estimated emissions</span><strong>{rec.emissions.estimated_co2e_g.toFixed(2)} <small>gCO₂e</small></strong></div><div><span>Estimated energy</span><strong>{rec.emissions.estimated_energy_kwh.toFixed(4)} <small>kWh</small></strong></div><div><span>Estimated cost</span><strong>${rec.estimated_cost_usd.toFixed(2)}</strong></div><div><span>Carbon intensity</span><strong>{rec.carbon_metrics.carbon_intensity_gco2e_per_kwh} <small>g/kWh</small></strong></div></div><div className="data-note">Carbon data: <b>SIMULATED DEMO</b> · Energy and emissions are engineering estimates, not metered measurements.</div><h4>Alternative regions</h4>{result.alternatives.length?result.alternatives.map(x=><div className="alternative" key={x.region_id}><span>{x.region_id}</span><b>Score {x.score.total.toFixed(3)}</b><span>${x.estimated_cost_usd.toFixed(2)}</span></div>):<p className="muted">No alternative region meets the current constraints.</p>}<div className="execution-note">Optimization only. No AWS compute workload has been launched.</div></>:<div className="empty"><div className="empty-icon">↗</div><h3>Awaiting a workload</h3><p>Submit workload requirements to compare eligible regions and receive a ranked recommendation.</p></div>}</div></section>
+ <section className="panel history"><div className="panel-head"><div><p className="eyebrow">03 / WORKLOAD REGISTER</p><h2>Recent workloads</h2></div><span className="step">{workloads.length} RECORDED</span></div>{workloads.length?workloads.map(w=><div className="work-row" key={w.workload_id}><div><b>{w.name}</b><small>{w.workload_type} · {w.vcpu} vCPU · {w.status}</small></div><div className="row-actions"><button onClick={()=>optimizeExisting(w.workload_id)}>Optimize</button><button className="delete" onClick={()=>remove(w.workload_id)}>Delete</button></div></div>):<p className="muted">No workloads have been submitted yet.</p>}</section><footer><span>GreenShift · Cloud carbon optimization</span><span>DEMO DATA IS LABELED · EXECUTION REQUIRES DEPLOYMENT</span></footer></main>
 }
-
-export default App
