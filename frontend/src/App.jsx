@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import './App.css'
 const API = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '')
 const regions = [{ id: 'ap-south-1', name: 'Mumbai' }, { id: 'ap-southeast-1', name: 'Singapore' }]
@@ -6,9 +6,8 @@ const future = () => new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().sli
 export default function App() {
  const [workloads,setWorkloads]=useState([]),[form,setForm]=useState({name:'Nightly analytics batch',workload_type:'analytics',vcpu:2,memory_gb:4,estimated_runtime_minutes:60,deadline:future(),max_budget_usd:10,allow_spot:true}),[costs,setCosts]=useState({'ap-south-1':2,'ap-southeast-1':3}),[selected,setSelected]=useState(null),[result,setResult]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  async function request(path,options={}){const response=await fetch(`${API}${path}`,{headers:{'Content-Type':'application/json'},...options});const body=response.status===204?null:await response.json();if(!response.ok)throw new Error(body?.detail||'Request failed');return body}
- async function refresh(){try{const data=await request('/api/v1/workloads');setWorkloads(data.workloads||[])}catch(e){setError(e.message)}}
- useEffect(()=>{refresh()},[])
- const selectedWorkload=useMemo(()=>workloads.find(w=>w.workload_id===selected),[workloads,selected])
+ const refresh=useCallback(async()=>{try{const data=await request('/api/v1/workloads');setWorkloads(data.workloads||[])}catch(e){setError(e.message)}},[])
+ useEffect(()=>{refresh()},[refresh])
  async function submit(event){event.preventDefault();setBusy(true);setError('');setNotice('');setResult(null);try{const created=await request('/api/v1/workloads',{method:'POST',body:JSON.stringify({...form,vcpu:Number(form.vcpu),memory_gb:Number(form.memory_gb),estimated_runtime_minutes:Number(form.estimated_runtime_minutes),max_budget_usd:Number(form.max_budget_usd),deadline:new Date(form.deadline).toISOString(),allowed_regions:regions.map(r=>r.id),data_residency_regions:[]})});setSelected(created.workload_id);const optimized=await request(`/api/v1/workloads/${created.workload_id}/optimize`,{method:'POST',body:JSON.stringify({available_regions:regions.map(r=>r.id),regional_costs:{'ap-south-1':Number(costs['ap-south-1']),'ap-southeast-1':Number(costs['ap-southeast-1'])}})});setResult(optimized);setNotice('Workload saved and optimization completed. No compute job was launched.');await refresh()}catch(e){setError(e.message)}finally{setBusy(false)}}
  async function optimizeExisting(id){setBusy(true);setSelected(id);setError('');try{setResult(await request(`/api/v1/workloads/${id}/optimize`,{method:'POST',body:JSON.stringify({available_regions:regions.map(r=>r.id),regional_costs:{'ap-south-1':Number(costs['ap-south-1']),'ap-southeast-1':Number(costs['ap-southeast-1'])}})}))}catch(e){setError(e.message)}finally{setBusy(false)}}
  async function remove(id){try{await request(`/api/v1/workloads/${id}`,{method:'DELETE'});if(selected===id){setSelected(null);setResult(null)}await refresh()}catch(e){setError(e.message)}}
