@@ -1,6 +1,5 @@
-
 from dataclasses import dataclass
-
+import math
 
 @dataclass(frozen=True)
 class RegionCandidate:
@@ -8,7 +7,6 @@ class RegionCandidate:
     carbon_intensity: float
     estimated_cost_usd: float
     renewable_share_pct: float
-
 
 @dataclass(frozen=True)
 class RegionScore:
@@ -20,104 +18,42 @@ class RegionScore:
     estimated_cost_usd: float
     renewable_share_pct: float
 
-
 class RegionOptimizer:
     CARBON_WEIGHT = 0.60
     COST_WEIGHT = 0.40
 
-    def optimize(
-        self,
-        candidates: list[RegionCandidate],
-        allowed_regions: list[str],
-    ) -> list[RegionScore]:
-
+    def optimize(self, candidates: list[RegionCandidate], allowed_regions: list[str]) -> list[RegionScore]:
         if not candidates:
             raise ValueError("At least one region candidate is required")
-
         if not allowed_regions:
             raise ValueError("At least one allowed region is required")
-
-        region_ids = [candidate.region_id for candidate in candidates]
-
-        if len(region_ids) != len(set(region_ids)):
+        ids = [item.region_id for item in candidates]
+        if len(ids) != len(set(ids)):
             raise ValueError("Duplicate region candidates are not allowed")
-
-        for candidate in candidates:
-            if candidate.carbon_intensity < 0:
+        for item in candidates:
+            numbers = (item.carbon_intensity, item.estimated_cost_usd, item.renewable_share_pct)
+            if not all(math.isfinite(float(v)) for v in numbers):
+                raise ValueError("Candidate metrics must be finite")
+            if item.carbon_intensity < 0:
                 raise ValueError("Carbon intensity cannot be negative")
-
-            if candidate.estimated_cost_usd < 0:
+            if item.estimated_cost_usd < 0:
                 raise ValueError("Estimated cost cannot be negative")
-
-            if not 0 <= candidate.renewable_share_pct <= 100:
+            if not 0 <= item.renewable_share_pct <= 100:
                 raise ValueError("Renewable share must be between 0 and 100")
-
-        eligible = [
-            candidate
-            for candidate in candidates
-            if candidate.region_id in allowed_regions
-        ]
-
+        eligible = [item for item in candidates if item.region_id in allowed_regions]
         if not eligible:
             raise ValueError("No eligible regions available")
-
-        carbon_values = [
-            candidate.carbon_intensity for candidate in eligible
-        ]
-
-        cost_values = [
-            candidate.estimated_cost_usd for candidate in eligible
-        ]
-
-        min_carbon = min(carbon_values)
-        max_carbon = max(carbon_values)
-
-        min_cost = min(cost_values)
-        max_cost = max(cost_values)
-
+        carbon = [x.carbon_intensity for x in eligible]
+        costs = [x.estimated_cost_usd for x in eligible]
+        lo_c, hi_c, lo_p, hi_p = min(carbon), max(carbon), min(costs), max(costs)
         results = []
-
-        for candidate in eligible:
-
-            if max_carbon == min_carbon:
-                carbon_score = 0.5
-            else:
-                carbon_score = (
-                    candidate.carbon_intensity - min_carbon
-                ) / (max_carbon - min_carbon)
-
-            if max_cost == min_cost:
-                cost_score = 0.5
-            else:
-                cost_score = (
-                    candidate.estimated_cost_usd - min_cost
-                ) / (max_cost - min_cost)
-
-            total_score = (
-                self.CARBON_WEIGHT * carbon_score
-                + self.COST_WEIGHT * cost_score
-            )
-
-            results.append(
-                RegionScore(
-                    region_id=candidate.region_id,
-                    carbon_score=round(carbon_score, 4),
-                    cost_score=round(cost_score, 4),
-                    total_score=round(total_score, 4),
-                    carbon_intensity=candidate.carbon_intensity,
-                    estimated_cost_usd=candidate.estimated_cost_usd,
-                    renewable_share_pct=candidate.renewable_share_pct,
-                )
-            )
-
-        return sorted(
-            results,
-            key=lambda result: (
-                result.total_score,
-                -result.renewable_share_pct,
-                result.region_id,
-            ),
-        )
-
+        for item in eligible:
+            cs = 0.5 if hi_c == lo_c else (item.carbon_intensity - lo_c) / (hi_c - lo_c)
+            ps = 0.5 if hi_p == lo_p else (item.estimated_cost_usd - lo_p) / (hi_p - lo_p)
+            total = self.CARBON_WEIGHT * cs + self.COST_WEIGHT * ps
+            results.append(RegionScore(item.region_id, round(cs, 4), round(ps, 4),
+                round(total, 4), item.carbon_intensity, item.estimated_cost_usd,
+                item.renewable_share_pct))
+        return sorted(results, key=lambda x: (x.total_score, -x.renewable_share_pct, x.region_id))
 
 region_optimizer = RegionOptimizer()
