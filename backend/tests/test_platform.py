@@ -4,7 +4,7 @@ from app.main import app
 from app.api.workloads import get_repository
 from app.repositories.workload_repository import WorkloadRepository
 
-repo = WorkloadRepository()
+repo = WorkloadRepository(use_memory=True)
 app.dependency_overrides[get_repository] = lambda: repo
 client = TestClient(app)
 
