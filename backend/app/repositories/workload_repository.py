@@ -7,14 +7,15 @@ import boto3
 
 class WorkloadRepository:
     """DynamoDB in configured deployments; process-local storage for local demo."""
-    def __init__(self, table=None):
+    def __init__(self, table=None, use_memory: bool = False):
         self._table = table
+        self._use_memory = use_memory
         self._memory: dict[str, dict] = {}
         self._lock = RLock()
 
     @property
     def table(self):
-        if self._table is None and os.getenv("DYNAMODB_TABLE_NAME"):
+        if self._table is None and not self._use_memory and os.getenv("DYNAMODB_TABLE_NAME"):
             self._table = boto3.resource(
                 "dynamodb", region_name=os.getenv("AWS_REGION", "ap-south-1")
             ).Table(os.environ["DYNAMODB_TABLE_NAME"])
