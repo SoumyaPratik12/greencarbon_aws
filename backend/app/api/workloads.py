@@ -48,8 +48,10 @@ def optimize_workload(workload_id: str, request: OptimizationRequest,
     item = repo.get(workload_id)
     if item is None:
         raise HTTPException(status_code=404, detail="Workload not found")
+    fields = WorkloadSubmission.model_fields
+    payload = {key: item[key] for key in fields if key in item}
     try:
-        workload = WorkloadSubmission.model_validate(item)
+        workload = WorkloadSubmission.model_validate(payload)
         return optimization_service.optimize(workload, request.regional_costs,
                                              request.available_regions)
     except ValueError as exc:
